@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BaroStudy v2 — 자세 교정 + 공부 기록</title>
+<style>
+  :root{
+    --navy:#333F50; --gray:#888888; --red:#C04828; --blue:#185FA5; --green:#0F6E56;
+    --bg:#F7F8FA; --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--navy);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",
+      "Apple SD Gothic Neo","Malgun Gothic",sans-serif;}
+  header{background:var(--navy); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px}
+  header h1{font-size:18px; margin:0; font-weight:600}
+  header .tag{font-size:12px; background:rgba(255,255,255,.15); padding:3px 8px; border-radius:10px}
+  main{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+    gap:16px; padding:16px; max-width:1100px; margin:0 auto;}
+  @media(max-width:820px){ main{grid-template-columns:1fr} }
+  .card{background:var(--card); border-radius:12px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card h2{font-size:14px; margin:0 0 12px; color:var(--gray); font-weight:600; letter-spacing:.02em}
+
+  .stage{position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:10px; overflow:hidden}
+  .stage video, .stage canvas{position:absolute; inset:0; width:100%; height:100%}
+  .stage video, .stage canvas.mirror{transform:scaleX(-1)}
+  .stage .overlay{position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; color:#fff;
+    background:rgba(0,0,0,.6); padding:20px; z-index:5}
+  .stage .overlay.hidden{display:none}
+  .stage .overlay .big{font-size:60px; font-weight:700; line-height:1}
+  .stage .overlay .step{font-size:20px; margin-top:16px; max-width:80%}
+  .stage .overlay .sub2{font-size:13px; margin-top:10px; opacity:.8}
+  .badge{position:absolute; top:10px; left:10px; z-index:4; background:rgba(0,0,0,.55);
+    color:#fff; font-size:12px; padding:4px 10px; border-radius:12px}
+
+  .status-line{display:flex; align-items:center; gap:10px; font-size:16px; margin-bottom:10px}
+  .dot{width:12px; height:12px; border-radius:50%; background:var(--gray)}
+  .dot.good{background:var(--green)} .dot.slouch{background:var(--red)}
+  .dot.idle{background:var(--gray)} .dot.away{background:var(--blue)}
+  .sub{color:var(--gray); font-size:13px}
+
+  .btn{border:none; border-radius:8px; padding:10px 14px; font-size:14px; cursor:pointer;
+    background:var(--blue); color:#fff; font-weight:600}
+  .btn:disabled{opacity:.45; cursor:not-allowed}
+  .btn.secondary{background:#e9edf2; color:var(--navy)}
+  .btn.ghost{background:transparent; color:var(--blue); padding:6px 8px}
+  .btn.danger{background:var(--red)}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+
+  /* timer */
+  .timer-wrap{display:flex; align-items:center; gap:18px}
+  .ring{position:relative; width:96px; height:96px; flex:0 0 96px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .phaseLabel{position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; font-size:13px; font-weight:700}
+  .time-big{font-size:44px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1}
+  .time-meta{color:var(--gray); font-size:13px; margin-top:6px}
+  .mode-toggle{display:inline-flex; border:1px solid #d8dee6; border-radius:8px; overflow:hidden}
+  .mode-toggle button{border:none; background:#fff; padding:8px 14px; cursor:pointer; font-size:13px; color:var(--navy)}
+  .mode-toggle button.active{background:var(--navy); color:#fff}
+  .pomo-cfg{display:flex; gap:10px; align-items:center; margin-top:10px; font-size:13px; color:var(--gray)}
+  .pomo-cfg input{width:54px; padding:4px 6px; border:1px solid #d8dee6; border-radius:6px}
+
+  table.kv{width:100%; border-collapse:collapse; font-size:13px}
+  table.kv th, table.kv td{padding:6px 8px; border-bottom:1px solid #eef1f4; text-align:right}
+  table.kv th:first-child, table.kv td:first-child{text-align:left; color:var(--gray)}
+  td.over{color:var(--red)} td.ok{color:var(--green)}
+
+  #banner{position:fixed; top:0; left:50%; transform:translate(-50%,-120%);
+    background:var(--red); color:#fff; padding:14px 44px 14px 18px; border-radius:0 0 12px 12px;
+    box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:15px; font-weight:600;
+    transition:transform .35s ease; z-index:50; max-width:90vw}
+  #banner.show{transform:translate(-50%,0)}
+  #banner .x{position:absolute; top:8px; right:12px; cursor:pointer; font-weight:700; opacity:.85}
+
+  #debug{position:fixed; right:14px; bottom:14px; width:320px; max-width:92vw; z-index:40;
+    background:var(--card); border-radius:12px; box-shadow:0 4px 18px rgba(0,0,0,.18); font-size:12px; overflow:hidden}
+  #debug .head{background:var(--navy); color:#fff; padding:8px 12px; cursor:pointer;
+    display:flex; justify-content:space-between; align-items:center}
+  #debug .body{padding:10px 12px; max-height:60vh; overflow:auto}
+  #debug.collapsed .body{display:none}
+  .slider-row{display:flex; align-items:center; gap:8px; margin:6px 0}
+  .slider-row label{flex:0 0 96px; color:var(--gray)}
+  .slider-row input[type=range]{flex:1}
+  .slider-row .val{flex:0 0 46px; text-align:right; font-variant-numeric:tabular-nums}
+
+  .err{background:#fdecea; border:1px solid #f3c5bd; color:var(--red); padding:12px; border-radius:8px; font-size:14px; margin-top:10px}
+  .note{font-size:12px; color:var(--gray); margin-top:8px; line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>BaroStudy</h1>
+  <span class="tag">v2 · 자세 교정 + 공부 기록</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>웹캠 프리뷰</h2>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay" class="mirror"></canvas>
+      <div id="badge" class="badge">초기화 중…</div>
+      <div id="calibOverlay" class="overlay hidden">
+        <div class="big" id="calibCount">·</div>
+        <div class="step" id="calibStep">준비</div>
+        <div class="sub2" id="calibSub"></div>
+        <button id="btnSkip" class="btn secondary" style="margin-top:18px">건너뛰기</button>
+      </div>
+    </div>
+    <div id="errBox"></div>
+    <p class="note">프리뷰는 거울 모드, 좌표 계산은 원본 기준. 영상은 저장·전송되지 않습니다.</p>
+  </section>
+
+  <section class="card">
+    <h2>공부 타이머</h2>
+    <div class="mode-toggle" id="modeToggle">
+      <button data-mode="normal" class="active">일반</button>
+      <button data-mode="pomodoro">뽀모도로</button>
+    </div>
+    <div class="pomo-cfg" id="pomoCfg" style="display:none">
+      집중 <input type="number" id="focusMin" min="1" max="120" value="25"> 분 /
+      휴식 <input type="number" id="breakMin" min="1" max="60" value="5"> 분
+    </div>
+
+    <div class="timer-wrap" style="margin-top:14px">
+      <div class="ring" id="ring" style="display:none">
+        <svg width="96" height="96">
+          <circle cx="48" cy="48" r="42" fill="none" stroke="#e9edf2" stroke-width="8"/>
+          <circle id="ringFg" cx="48" cy="48" r="42" fill="none" stroke="var(--blue)"
+            stroke-width="8" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9"/>
+        </svg>
+        <div class="phaseLabel" id="phaseLabel">집중</div>
+      </div>
+      <div>
+        <div class="time-big" id="timeBig">00:00:00</div>
+        <div class="time-meta" id="timeMeta">▶ 대기</div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <button id="btnStart" class="btn" disabled>공부 시작</button>
+      <button id="btnPause" class="btn secondary" disabled>일시정지</button>
+      <button id="btnStop" class="btn danger" disabled>공부 끝</button>
+    </div>
+
+    <h2 style="margin-top:18px">자세 상태</h2>
+    <div class="status-line">
+      <span id="statusDot" class="dot idle"></span>
+      <span id="statusText">캘리브레이션 대기</span>
+    </div>
+    <div class="sub" id="presenceText">사람 감지: —</div>
+    <table class="kv" id="baselineTbl" style="margin-top:10px; display:none">
+      <tr><th>기준 neckRatio</th><td id="bNeck">—</td></tr>
+      <tr><th>기준 shoulderTilt</th><td id="bTilt">—</td></tr>
+      <tr><th>기준 earShoulderGap</th><td id="bGap">—</td></tr>
+      <tr><th>기준 scale</th><td id="bScale">—</td></tr>
+    </table>
+
+    <div class="row" style="margin-top:14px">
+      <button id="btnMute" class="btn secondary">🔊 소리 켜짐</button>
+      <button id="btnTest" class="btn ghost">알림 테스트</button>
+    </div>
+  </section>
+</main>
+
+<div id="banner"><span class="x" id="bannerX">✕</span><span id="bannerMsg"></span></div>
+
+<div id="debug">
+  <div class="head" id="debugHead"><span>디버그 패널</span><span id="debugToggle">▾</span></div>
+  <div class="body">
+    <table class="kv">
+      <tr><th>fps</th><td id="dFps">—</td></tr>
+      <tr><th>상태</th><td id="dStatus">idle</td></tr>
+      <tr><th>slouch 지속</th><td id="dHold">0 ms</td></tr>
+      <tr><th>쿨다운 잔여</th><td id="dCooldown">—</td></tr>
+    </table>
+    <table class="kv" style="margin-top:8px">
+      <thead><tr><th>피처</th><th>EMA</th><th>기준</th><th>편차%</th></tr></thead>
+      <tbody>
+        <tr><td>neckRatio</td><td id="eNeck">—</td><td id="rNeck">—</td><td id="pNeck">—</td></tr>
+        <tr><td>shoulderTilt</td><td id="eTilt">—</td><td id="rTilt">—</td><td id="pTilt">—</td></tr>
+        <tr><td>earGap</td><td id="eGap">—</td><td id="rGap">—</td><td id="pGap">—</td></tr>
+        <tr><td>scale</td><td id="eScale">—</td><td id="rScale">—</td><td id="pScale">—</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:10px; color:var(--gray)">마진 튜닝 (즉시 반영)</div>
+    <div class="slider-row"><label>고개 떨굼</label><input type="range" id="mNeck" min="0" max="0.5" step="0.01" value="0.15"><span class="val" id="vNeck">0.15</span></div>
+    <div class="slider-row"><label>좌우 기울임</label><input type="range" id="mTilt" min="0" max="25" step="0.5" value="8"><span class="val" id="vTilt">8</span></div>
+    <div class="slider-row"><label>어깨 움츠림</label><input type="range" id="mGap" min="0" max="0.5" step="0.01" value="0.20"><span class="val" id="vGap">0.20</span></div>
+    <div class="slider-row"><label>다가옴</label><input type="range" id="mScale" min="0" max="0.5" step="0.01" value="0.15"><span class="val" id="vScale">0.15</span></div>
+  </div>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest";
+
+/* ===================== 공통 상태 (00 스키마) ===================== */
+const state = {
+  pose:  { ready:false, present:false, lastSeenAt:0, landmarks:null, fps:0 },
+  calib: { done:false, baseline:null },
+  judge: { features:null, ema:null, status:'idle', slouchStartedAt:0, lastAlertAt:0 },
+  timer: { mode:'normal', running:false, paused:false, elapsedMs:0, awayCount:0,
+           pomo:{ phase:'focus', cycle:0, phaseEndsAt:0 } },
+};
+
+/* ===================== 상수 ===================== */
+const LM = { NOSE:0, EAR_L:7, EAR_R:8, SHO_L:11, SHO_R:12 };
+const VIS_MIN = 0.5, AWAY_GRACE_MS=5000, BACK_HOLD_MS=1000;
+const CALIB_DURATION_MS=3000, CALIB_MIN_FRAMES=30;
+const EMA_ALPHA=0.3, SLOUCH_HOLD_MS=3000, GOOD_HOLD_MS=2000, ALERT_COOLDOWN_MS=300000;
+const margins = { neck:0.15, tilt:8, gap:0.20, scale:0.15 };
+const MESSAGES = [
+  "허리 펴자! 목이 앞으로 나오고 있어요",
+  "잠깐, 자세 점검! 어깨를 펴볼까요",
+  "모니터에 너무 가까워요. 한 뼘 뒤로!",
+  "고개를 들어 정면을 봐주세요",
+  "지금 자세 그대로 10분이면 목이 고생해요",
+];
+const STRETCH_STEPS = [
+  { ms:5000, text:"팔을 위로 쭉 뻗어 기지개를 켜세요" },
+  { ms:8000, text:"목을 좌우로 천천히 돌려주세요" },
+  { ms:3000, text:"허리를 펴고 정면을 바라보세요" },
+];
+
+/* ===================== DOM ===================== */
+const $ = id => document.getElementById(id);
+const video=$('video'), overlay=$('overlay'), octx=overlay.getContext('2d');
+
+/* ===================== 부재 추적 ===================== */
+let invalidSince=0, validSince=0, lastValidTs=0;
+
+/* ===================== MediaPipe ===================== */
+let poseLandmarker=null;
+function showError(html){ $('errBox').innerHTML = `<div class="err">${html}</div>`; }
+
+async function init(){
+  if(location.protocol==='file:'){
+    showError("file:// 로 열면 카메라가 동작하지 않습니다.<br>" +
+      "<b>run.bat</b>/<b>run.sh</b> 실행 후 <b>http://localhost:8000/v2/</b> 로 접속하세요.");
+    $('badge').textContent="실행 방식 오류"; return;
+  }
+  try{
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+    poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions:{ modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/" +
+        "pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:"GPU" },
+      runningMode:"VIDEO", numPoses:1 });
+  }catch(e){
+    showError("MediaPipe 모델 로드 실패. 인터넷 연결을 확인하세요.<br><span class='sub'>"+(e.message||e)+"</span>");
+    $('badge').textContent="모델 로드 실패"; return;
+  }
+  await startCamera();
+}
+async function startCamera(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{width:640,height:480}, audio:false });
+    video.srcObject=stream; await video.play();
+    overlay.width=video.videoWidth||640; overlay.height=video.videoHeight||480;
+    state.pose.ready=true; $('btnStart').disabled=false;
+    $('badge').textContent="공부 시작을 눌러 캘리브레이션";
+    requestAnimationFrame(loop);
+  }catch(e){
+    showError("카메라 권한이 거부되었거나 사용할 수 없습니다. <button class='btn' id='retryCam'>다시 시도</button>");
+    $('badge').textContent="카메라 차단";
+    const r=$('retryCam'); if(r) r.onclick=()=>{ $('errBox').innerHTML=''; startCamera(); };
+  }
+}
+
+/* ===================== 프레임 루프 ===================== */
+let lastDetectTs=-1, frameSkip=false, skipToggle=false, fpsCount=0, fpsClock=performance.now();
+function loop(){
+  if(state.pose.ready && video.readyState>=2){
+    const ts=performance.now();
+    let doDetect=true;
+    if(frameSkip){ skipToggle=!skipToggle; doDetect=skipToggle; }
+    if(doDetect && ts!==lastDetectTs){
+      lastDetectTs=ts;
+      handleResult(poseLandmarker.detectForVideo(video, ts), ts);
+      fpsCount++;
+      if(ts-fpsClock>=1000){ state.pose.fps=Math.round(fpsCount*1000/(ts-fpsClock));
+        fpsCount=0; fpsClock=ts; frameSkip=state.pose.fps<15; }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function lmValid(lms){ return lms && lms[LM.NOSE].visibility>=VIS_MIN &&
+  lms[LM.SHO_L].visibility>=VIS_MIN && lms[LM.SHO_R].visibility>=VIS_MIN; }
+
+function handleResult(res, ts){
+  const lms = (res.landmarks && res.landmarks[0]) ? res.landmarks[0] : null;
+  const valid = lmValid(lms);
+  if(valid){ state.pose.landmarks=lms; state.pose.lastSeenAt=ts; lastValidTs=ts;
+    if(validSince===0) validSince=ts; invalidSince=0;
+  }else{ if(invalidSince===0) invalidSince=ts; validSince=0; }
+  updatePresence(ts);
+  if(valid){
+    const feats=computeFeatures(lms); state.judge.features=feats;
+    if(capturing) calibSamples.push(feats);
+    if(state.calib.done) runJudge(feats, ts);
+  }
+  draw(lms, valid); renderDebug(ts);
+}
+
+/* ===================== 부재 감지 ===================== */
+function updatePresence(ts){
+  if(state.pose.present){
+    if(invalidSince && ts-invalidSince>=AWAY_GRACE_MS){
+      state.pose.present=false; document.dispatchEvent(new CustomEvent('pose:away')); }
+  }else{
+    if(validSince && ts-validSince>=BACK_HOLD_MS){
+      state.pose.present=true; state.judge.ema=null;
+      document.dispatchEvent(new CustomEvent('pose:back')); }
+  }
+  updatePresenceUI();
+}
+function updatePresenceUI(){
+  const p=state.pose.present;
+  $('presenceText').textContent="사람 감지: "+(p?"있음":"자리 비움");
+  if(!state.calib.done) setStatus('idle','캘리브레이션 대기');
+  else if(!p) setStatus('away','자리 비움');
+}
+
+/* ===================== 피처 (03) ===================== */
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function computeFeatures(lms){
+  const sl=lms[LM.SHO_L], sr=lms[LM.SHO_R], nose=lms[LM.NOSE], el=lms[LM.EAR_L], er=lms[LM.EAR_R];
+  const shoulderWidth=dist(sl,sr)||1e-6, midY=(sl.y+sr.y)/2;
+  const neckRatio=(midY-nose.y)/shoulderWidth;
+  const tiltDeg=Math.abs(Math.atan2(sr.y-sl.y, sr.x-sl.x)*180/Math.PI);
+  let earGap=null; const gaps=[];
+  if(el.visibility>=VIS_MIN) gaps.push(Math.abs(el.y-sl.y));
+  if(er.visibility>=VIS_MIN) gaps.push(Math.abs(er.y-sr.y));
+  if(gaps.length) earGap=(gaps.reduce((a,b)=>a+b,0)/gaps.length)/shoulderWidth;
+  return { neckRatio, shoulderTilt:tiltDeg, earShoulderGap:earGap, scale:shoulderWidth };
+}
+
+/* ===================== 스트레칭 유도형 캘리브레이션 (02 v2) ===================== */
+let capturing=false, calibSamples=[], calibAbort=false;
+function median(arr){ const a=arr.filter(v=>v!=null).slice().sort((x,y)=>x-y);
+  if(!a.length) return null; const m=Math.floor(a.length/2);
+  return a.length%2? a[m] : (a[m-1]+a[m])/2; }
+
+async function runStretchCalibration(){
+  const ov=$('calibOverlay'); ov.classList.remove('hidden'); calibAbort=false;
+  $('btnSkip').style.display = state.calib.done ? '' : 'none'; // 첫 세션은 건너뛰기 숨김
+
+  for(let i=0;i<STRETCH_STEPS.length;i++){
+    const st=STRETCH_STEPS[i];
+    $('calibStep').textContent=st.text;
+    $('calibSub').textContent=`스트레칭 ${i+1}/${STRETCH_STEPS.length}`;
+    const total=Math.ceil(st.ms/1000);
+    for(let s=total;s>=1;s--){
+      if(calibAbort) return false;
+      $('calibCount').textContent=s; await sleep(1000);
+    }
+  }
+  if(calibAbort) return false;
+
+  // 캡처
+  $('calibStep').textContent="그 자세 그대로!";
+  $('calibSub').textContent="바른 자세 기준선 캡처 중…";
+  $('calibCount').textContent="●";
+  calibSamples=[]; capturing=true; await sleep(CALIB_DURATION_MS); capturing=false;
+  ov.classList.add('hidden');
+
+  if(calibSamples.length<CALIB_MIN_FRAMES){
+    capturing=false;
+    alert(`기준선 캡처 실패 (유효 프레임 ${calibSamples.length}/${CALIB_MIN_FRAMES}). 정면을 보고 다시 시작하세요.`);
+    return false;
+  }
+  const baseline={
+    neckRatio:median(calibSamples.map(s=>s.neckRatio)),
+    shoulderTilt:median(calibSamples.map(s=>s.shoulderTilt)),
+    earShoulderGap:median(calibSamples.map(s=>s.earShoulderGap)),
+    scale:median(calibSamples.map(s=>s.scale)),
+  };
+  state.calib.baseline=baseline; state.calib.done=true;
+  state.judge.ema=null; state.judge.status='good';
+  showBaseline(baseline);
+  document.dispatchEvent(new CustomEvent('calib:done'));
+  return true;
+}
+function showBaseline(b){
+  $('baselineTbl').style.display='';
+  $('bNeck').textContent=b.neckRatio.toFixed(3);
+  $('bTilt').textContent=b.shoulderTilt.toFixed(1)+'°';
+  $('bGap').textContent=b.earShoulderGap!=null? b.earShoulderGap.toFixed(3):'—(귀 미검출)';
+  $('bScale').textContent=b.scale.toFixed(3);
+}
+
+/* ===================== 판정 (03) ===================== */
+function runJudge(feats, ts){
+  const prev=state.judge.ema;
+  const ema=state.judge.ema={
+    neckRatio:emaStep(prev?.neckRatio,feats.neckRatio),
+    shoulderTilt:emaStep(prev?.shoulderTilt,feats.shoulderTilt),
+    earShoulderGap:feats.earShoulderGap==null? (prev?.earShoulderGap??null) : emaStep(prev?.earShoulderGap,feats.earShoulderGap),
+    scale:emaStep(prev?.scale,feats.scale),
+  };
+  const b=state.calib.baseline;
+  const signals={
+    neck:ema.neckRatio < b.neckRatio*(1-margins.neck),
+    tilt:ema.shoulderTilt > b.shoulderTilt+margins.tilt,
+    gap:(ema.earShoulderGap!=null && b.earShoulderGap!=null) && ema.earShoulderGap < b.earShoulderGap*(1-margins.gap),
+    scale:ema.scale > b.scale*(1+margins.scale),
+  };
+  const candidate=signals.neck||signals.tilt||signals.gap||signals.scale;
+  const j=state.judge;
+  if(j.status==='good'||j.status==='idle'){
+    if(candidate){ if(j.slouchStartedAt===0) j.slouchStartedAt=ts;
+      if(ts-j.slouchStartedAt>=SLOUCH_HOLD_MS){ j.status='slouch'; j.goodStartedAt=0; fireSlouch(ts); } }
+    else j.slouchStartedAt=0;
+  }else if(j.status==='slouch'){
+    if(!candidate){ if(!j.goodStartedAt) j.goodStartedAt=ts;
+      if(ts-j.goodStartedAt>=GOOD_HOLD_MS){ j.status='good'; j.slouchStartedAt=0; j.goodStartedAt=0; } }
+    else j.goodStartedAt=0;
+  }
+  if(state.pose.present){
+    if(j.status==='slouch') setStatus('slouch','구부정 — 자세를 펴주세요');
+    else setStatus('good','바른 자세');
+  }
+  j._signals=signals;
+}
+function emaStep(prev,cur){ if(prev==null||isNaN(prev)) return cur; return EMA_ALPHA*cur+(1-EMA_ALPHA)*prev; }
+
+function fireSlouch(ts){
+  document.dispatchEvent(new CustomEvent('posture:slouch'));
+  const muted=(ts-state.judge.lastAlertAt)<ALERT_COOLDOWN_MS;
+  if(!muted){ state.judge.lastAlertAt=ts; nudge(); }
+}
+
+/* ===================== Nudge (04) ===================== */
+let soundOn=true, audioCtx=null;
+function alertSuppressed(){
+  // 뽀모도로 휴식 중에는 자세 배너 억제
+  return state.timer.mode==='pomodoro' && state.timer.running && state.timer.pomo.phase==='break';
+}
+function nudge(){
+  if(alertSuppressed()) return;
+  showBanner(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]);
+  if(soundOn) beep();
+}
+let bannerTimer=null;
+function showBanner(msg){ $('bannerMsg').textContent=msg; $('banner').classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer=setTimeout(hideBanner,8000); }
+function hideBanner(){ $('banner').classList.remove('show'); }
+function beep(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    const now=audioCtx.currentTime;
+    [[880,0],[660,0.18]].forEach(([f,off])=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type='sine'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001, now+off);
+      g.gain.exponentialRampToValueAtTime(0.25, now+off+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+off+0.15);
+      o.connect(g).connect(audioCtx.destination); o.start(now+off); o.stop(now+off+0.16);
+    });
+  }catch(e){}
+}
+
+/* ===================== Timer Core (05) ===================== */
+// 공부(집중) 시간 클럭 — counting() 동안만 누적
+let studyAccumMs=0, studyRunStart=0;
+// phase 클럭 — running && !paused 동안 누적 (뽀모도로 phase 전환용)
+let phaseAccumMs=0, phaseRunStart=0, phaseDurationMs=0;
+let pauseReason=null; // 'manual' | 'away' | null
+let pomoFocusMin=25, pomoBreakMin=5;
+
+function counting(){
+  const t=state.timer;
+  return t.running && !t.paused && (t.mode==='normal' || t.pomo.phase==='focus');
+}
+function studyMs(){ let v=studyAccumMs; if(studyRunStart) v+=performance.now()-studyRunStart; return v; }
+function phaseElapsed(){ let v=phaseAccumMs; if(phaseRunStart) v+=performance.now()-phaseRunStart; return v; }
+
+function refreshClocks(){
+  const now=performance.now();
+  // study clock flush+arm
+  if(studyRunStart){ studyAccumMs+=now-studyRunStart; studyRunStart=0; }
+  if(counting()) studyRunStart=now;
+  // phase clock flush+arm
+  if(phaseRunStart){ phaseAccumMs+=now-phaseRunStart; phaseRunStart=0; }
+  if(state.timer.running && !state.timer.paused) phaseRunStart=now;
+  state.timer.elapsedMs=studyMs();
+}
+
+async function onStart(){
+  if(!state.pose.ready || state.timer.running) return;
+  $('btnStart').disabled=true; lockMode(true);
+  // 스트레칭 유도형 캘리브레이션
+  const ok=await runStretchCalibration();
+  if(!ok){ $('btnStart').disabled=false; lockMode(false); return; }
+  // 타이머 자동 시작
+  const t=state.timer;
+  t.running=true; t.paused=false; pauseReason=null;
+  studyAccumMs=0; studyRunStart=0; t.awayCount=0; t.elapsedMs=0;
+  t.pomo.cycle=0; t.pomo.phase='focus';
+  if(t.mode==='pomodoro'){
+    pomoFocusMin=Math.max(1,parseInt($('focusMin').value)||25);
+    pomoBreakMin=Math.max(1,parseInt($('breakMin').value)||5);
+    startPhase('focus');
+  }else{ phaseAccumMs=0; phaseRunStart=0; phaseDurationMs=0; }
+  refreshClocks();
+  $('btnPause').disabled=false; $('btnStop').disabled=false;
+  $('badge').textContent="측정 중";
+  updateTimerUI();
+}
+
+function startPhase(phase){
+  state.timer.pomo.phase=phase;
+  phaseAccumMs=0; phaseRunStart=0;
+  phaseDurationMs=(phase==='focus'? pomoFocusMin:pomoBreakMin)*60000;
+  refreshClocks();
+  $('phaseLabel').textContent = phase==='focus'?'집중':'휴식';
+  if(phase==='break') document.dispatchEvent(new CustomEvent('timer:break'));
+}
+
+function onPauseToggle(){
+  const t=state.timer; if(!t.running) return;
+  if(!t.paused){ t.paused=true; pauseReason='manual'; }
+  else { t.paused=false; pauseReason=null; } // 수동 우선 재개
+  refreshClocks(); updateTimerUI();
+}
+
+function onStop(){
+  const t=state.timer; if(!t.running) return;
+  refreshClocks();
+  const total=studyMs();
+  t.running=false; t.paused=false; pauseReason=null; studyRunStart=0; phaseRunStart=0;
+  $('btnStart').disabled=false; $('btnPause').disabled=true; $('btnStop').disabled=true;
+  lockMode(false); $('badge').textContent="세션 종료";
+  setStatus('idle','세션 종료'); updateTimerUI();
+  // v2: 간단 요약 alert
+  const modeTxt = t.mode==='pomodoro' ? `뽀모도로 ${t.pomo.cycle}사이클` : '일반';
+  alert(`공부 종료\n\n순공부시간: ${fmt(total)}\n모드: ${modeTxt}\n자리 이탈: ${t.awayCount}회`);
+}
+
+/* phase 전환 + UI 갱신 ticker (250ms) */
+setInterval(()=>{
+  const t=state.timer;
+  if(t.running && !t.paused && t.mode==='pomodoro'){
+    if(phaseElapsed()>=phaseDurationMs){
+      if(t.pomo.phase==='focus'){ startPhase('break'); }
+      else { t.pomo.cycle++; startPhase('focus'); }
+    }
+  }
+  state.timer.elapsedMs=studyMs();
+  updateTimerUI();
+},250);
+
+function updateTimerUI(){
+  const t=state.timer;
+  $('timeBig').textContent=fmt(studyMs());
+  let meta='▶ 대기';
+  if(t.running){
+    if(t.paused) meta = pauseReason==='away' ? '🚶 자리 비움(자동)' : '⏸ 일시정지(수동)';
+    else meta = '▶ 진행';
+    if(t.mode==='pomodoro') meta += ` · ${t.pomo.phase==='focus'?'집중':'휴식'} · ${t.pomo.cycle}사이클`;
+  }
+  $('timeMeta').textContent=meta;
+  // ring
+  if(t.mode==='pomodoro' && t.running){
+    $('ring').style.display='';
+    const frac=phaseDurationMs? Math.min(1,phaseElapsed()/phaseDurationMs):0;
+    const C=2*Math.PI*42;
+    $('ringFg').setAttribute('stroke-dashoffset', (C*(1-frac)).toFixed(1));
+    $('ringFg').setAttribute('stroke', t.pomo.phase==='focus'?'var(--blue)':'var(--green)');
+    $('phaseLabel').textContent = t.pomo.phase==='focus'?'집중':'휴식';
+  }else{ $('ring').style.display='none'; }
+  $('btnPause').textContent = (t.paused && pauseReason==='manual') ? '계속하기' : '일시정지';
+}
+function fmt(ms){ const s=Math.floor(ms/1000); const h=Math.floor(s/3600),
+  m=Math.floor((s%3600)/60), ss=s%60;
+  const p=n=>String(n).padStart(2,'0'); return `${p(h)}:${p(m)}:${p(ss)}`; }
+
+function lockMode(lock){
+  $('modeToggle').querySelectorAll('button').forEach(b=>b.disabled=lock);
+  $('focusMin').disabled=lock; $('breakMin').disabled=lock;
+}
+
+/* ===================== 부재 → 타이머 연동 (05) ===================== */
+document.addEventListener('pose:away', ()=>{
+  $('badge').textContent="자리 비움";
+  const t=state.timer; if(!t.running) return;
+  const inBreak = t.mode==='pomodoro' && t.pomo.phase==='break';
+  if(!inBreak) t.awayCount++;            // 휴식 중 자리 비움은 정상 → 미증가
+  if(t.paused) return;                   // 수동 일시정지 중이면 awayCount만
+  t.paused=true; pauseReason='away';
+  refreshClocks(); updateTimerUI();
+});
+document.addEventListener('pose:back', ()=>{
+  $('badge').textContent = state.calib.done ? "측정 중" : "공부 시작을 눌러 캘리브레이션";
+  const t=state.timer;
+  if(t.running && t.paused && pauseReason==='away'){
+    t.paused=false; pauseReason=null; refreshClocks(); updateTimerUI();
+  }
+});
+
+/* ===================== 렌더 ===================== */
+function setStatus(kind,text){
+  if(kind==='good'||kind==='slouch') state.judge.status=kind;
+  $('statusDot').className='dot '+kind; $('statusText').textContent=text;
+}
+function draw(lms){
+  octx.clearRect(0,0,overlay.width,overlay.height); if(!lms) return;
+  const W=overlay.width,H=overlay.height;
+  let color='#888888';
+  if(state.calib.done) color=state.judge.status==='slouch'?'#C04828':'#0F6E56';
+  octx.strokeStyle=color; octx.lineWidth=3; octx.beginPath();
+  octx.moveTo(lms[LM.SHO_L].x*W, lms[LM.SHO_L].y*H);
+  octx.lineTo(lms[LM.SHO_R].x*W, lms[LM.SHO_R].y*H); octx.stroke();
+  octx.fillStyle=color;
+  for(const i of [LM.NOSE,LM.EAR_L,LM.EAR_R,LM.SHO_L,LM.SHO_R]){
+    if(lms[i].visibility<VIS_MIN) continue;
+    octx.beginPath(); octx.arc(lms[i].x*W, lms[i].y*H, 6, 0, Math.PI*2); octx.fill();
+  }
+}
+function pct(e,b){ if(e==null||b==null||b===0) return null; return ((e-b)/Math.abs(b))*100; }
+function renderDebug(ts){
+  $('dFps').textContent=state.pose.fps+(frameSkip?' (절감)':'');
+  $('dStatus').textContent=state.calib.done?state.judge.status:'idle';
+  const j=state.judge;
+  let hold=0; if(j.status!=='slouch'&&j.slouchStartedAt) hold=ts-j.slouchStartedAt;
+  $('dHold').textContent=Math.max(0,Math.round(hold))+' ms';
+  const cd=Math.max(0,ALERT_COOLDOWN_MS-(ts-j.lastAlertAt));
+  $('dCooldown').textContent=j.lastAlertAt?Math.ceil(cd/1000)+' s':'—';
+  const ema=j.ema,b=state.calib.baseline;
+  const rows=[['Neck',ema?.neckRatio,b?.neckRatio,j._signals?.neck,3],
+    ['Tilt',ema?.shoulderTilt,b?.shoulderTilt,j._signals?.tilt,1],
+    ['Gap',ema?.earShoulderGap,b?.earShoulderGap,j._signals?.gap,3],
+    ['Scale',ema?.scale,b?.scale,j._signals?.scale,3]];
+  for(const [k,e,bv,sig,dp] of rows){
+    $('e'+k).textContent=e!=null?e.toFixed(dp):'—';
+    $('r'+k).textContent=bv!=null?bv.toFixed(dp):'—';
+    const p=pct(e,bv), cell=$('p'+k);
+    cell.textContent=p!=null?(p>0?'+':'')+p.toFixed(0)+'%':'—';
+    cell.className=sig?'over':'ok';
+  }
+}
+
+/* ===================== 유틸 ===================== */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ===================== 바인딩 ===================== */
+$('btnStart').onclick=onStart;
+$('btnPause').onclick=onPauseToggle;
+$('btnStop').onclick=onStop;
+$('btnSkip').onclick=()=>{ calibAbort=true; capturing=false;
+  $('calibOverlay').classList.add('hidden'); };
+$('bannerX').onclick=hideBanner;
+$('btnTest').onclick=()=>{ showBanner(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]); if(soundOn) beep(); };
+$('btnMute').onclick=()=>{ soundOn=!soundOn; $('btnMute').textContent=soundOn?'🔊 소리 켜짐':'🔇 음소거'; };
+
+$('modeToggle').querySelectorAll('button').forEach(b=>{
+  b.onclick=()=>{ if(state.timer.running) return;
+    state.timer.mode=b.dataset.mode;
+    $('modeToggle').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    $('pomoCfg').style.display = b.dataset.mode==='pomodoro' ? 'flex':'none';
+    updateTimerUI();
+  };
+});
+
+$('debugHead').onclick=()=>{ const d=$('debug'); d.classList.toggle('collapsed');
+  $('debugToggle').textContent=d.classList.contains('collapsed')?'▴':'▾'; };
+function bindSlider(id,key,valId,dp){ $(id).oninput=e=>{ margins[key]=parseFloat(e.target.value);
+  $(valId).textContent=margins[key].toFixed(dp); }; }
+bindSlider('mNeck','neck','vNeck',2); bindSlider('mTilt','tilt','vTilt',1);
+bindSlider('mGap','gap','vGap',2); bindSlider('mScale','scale','vScale',2);
+
+init();
+</script>
+</body>
+</html>

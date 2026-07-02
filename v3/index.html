@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BaroStudy v3 — 코칭 · 리포트</title>
+<style>
+  :root{
+    --navy:#333F50; --gray:#888888; --red:#C04828; --blue:#185FA5; --green:#0F6E56;
+    --bg:#F7F8FA; --card:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--navy);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",
+      "Apple SD Gothic Neo","Malgun Gothic",sans-serif;}
+  header{background:var(--navy); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:12px}
+  header h1{font-size:18px; margin:0; font-weight:600}
+  header .tag{font-size:12px; background:rgba(255,255,255,.15); padding:3px 8px; border-radius:10px}
+  main{display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+    gap:16px; padding:16px; max-width:1100px; margin:0 auto;}
+  @media(max-width:820px){ main{grid-template-columns:1fr} }
+  .card{background:var(--card); border-radius:12px; padding:16px; box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card h2{font-size:14px; margin:0 0 12px; color:var(--gray); font-weight:600; letter-spacing:.02em}
+
+  .stage{position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:10px; overflow:hidden}
+  .stage video, .stage canvas{position:absolute; inset:0; width:100%; height:100%}
+  .stage video, .stage canvas.mirror{transform:scaleX(-1)}
+  .stage .overlay{position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; color:#fff;
+    background:rgba(0,0,0,.6); padding:20px; z-index:5}
+  .stage .overlay.hidden{display:none}
+  .stage .overlay .big{font-size:60px; font-weight:700; line-height:1}
+  .stage .overlay .step{font-size:20px; margin-top:16px; max-width:80%}
+  .stage .overlay .sub2{font-size:13px; margin-top:10px; opacity:.8}
+  .badge{position:absolute; top:10px; left:10px; z-index:4; background:rgba(0,0,0,.55);
+    color:#fff; font-size:12px; padding:4px 10px; border-radius:12px}
+
+  .status-line{display:flex; align-items:center; gap:10px; font-size:16px; margin-bottom:10px}
+  .dot{width:12px; height:12px; border-radius:50%; background:var(--gray)}
+  .dot.good{background:var(--green)} .dot.slouch{background:var(--red)}
+  .dot.idle{background:var(--gray)} .dot.away{background:var(--blue)}
+  .sub{color:var(--gray); font-size:13px}
+
+  .btn{border:none; border-radius:8px; padding:10px 14px; font-size:14px; cursor:pointer;
+    background:var(--blue); color:#fff; font-weight:600}
+  .btn:disabled{opacity:.45; cursor:not-allowed}
+  .btn.secondary{background:#e9edf2; color:var(--navy)}
+  .btn.ghost{background:transparent; color:var(--blue); padding:6px 8px}
+  .btn.danger{background:var(--red)}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:center}
+
+  .timer-wrap{display:flex; align-items:center; gap:18px}
+  .ring{position:relative; width:96px; height:96px; flex:0 0 96px}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .phaseLabel{position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; font-size:13px; font-weight:700}
+  .time-big{font-size:44px; font-weight:700; font-variant-numeric:tabular-nums; line-height:1}
+  .time-meta{color:var(--gray); font-size:13px; margin-top:6px}
+  .mode-toggle{display:inline-flex; border:1px solid #d8dee6; border-radius:8px; overflow:hidden}
+  .mode-toggle button{border:none; background:#fff; padding:8px 14px; cursor:pointer; font-size:13px; color:var(--navy)}
+  .mode-toggle button.active{background:var(--navy); color:#fff}
+  .pomo-cfg{display:flex; gap:10px; align-items:center; margin-top:10px; font-size:13px; color:var(--gray)}
+  .pomo-cfg input{width:54px; padding:4px 6px; border:1px solid #d8dee6; border-radius:6px}
+
+  table.kv{width:100%; border-collapse:collapse; font-size:13px}
+  table.kv th, table.kv td{padding:6px 8px; border-bottom:1px solid #eef1f4; text-align:right}
+  table.kv th:first-child, table.kv td:first-child{text-align:left; color:var(--gray)}
+  td.over{color:var(--red)} td.ok{color:var(--green)}
+
+  #banner{position:fixed; top:0; left:50%; transform:translate(-50%,-120%);
+    background:var(--red); color:#fff; padding:14px 44px 14px 18px; border-radius:0 0 12px 12px;
+    box-shadow:0 4px 14px rgba(0,0,0,.25); font-size:15px; font-weight:600;
+    transition:transform .35s ease; z-index:50; max-width:90vw}
+  #banner.show{transform:translate(-50%,0)}
+  #banner .x{position:absolute; top:8px; right:12px; cursor:pointer; font-weight:700; opacity:.85}
+
+  /* 스트레칭 유도 오버레이 (전체 화면 중앙) */
+  #stretchModal{position:fixed; inset:0; z-index:60; display:none;
+    align-items:center; justify-content:center; background:rgba(51,63,80,.78); color:#fff; text-align:center}
+  #stretchModal.show{display:flex}
+  #stretchModal .box{max-width:420px; padding:30px}
+  #stretchModal .big{font-size:56px; font-weight:700}
+  #stretchModal .step{font-size:22px; margin-top:18px}
+  #stretchModal .sub2{font-size:13px; opacity:.8; margin-top:10px}
+
+  /* 리포트 화면 */
+  #report{position:fixed; inset:0; z-index:70; background:var(--bg); overflow:auto; display:none}
+  #report.show{display:block}
+  #report .wrap{max-width:760px; margin:0 auto; padding:28px 18px 60px}
+  #report h1{font-size:22px; margin:0 0 4px}
+  .score-hero{display:flex; align-items:center; gap:20px; margin:18px 0}
+  .score-num{font-size:72px; font-weight:800; line-height:1}
+  .grade{font-size:16px; font-weight:700; padding:4px 12px; border-radius:14px; color:#fff}
+  .metrics{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:16px 0}
+  .metric{background:var(--card); border-radius:10px; padding:14px; box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .metric .v{font-size:24px; font-weight:700}
+  .metric .l{font-size:12px; color:var(--gray); margin-top:4px}
+  .mental{background:#eef4f1; border-left:4px solid var(--green); padding:14px 16px; border-radius:8px;
+    font-size:16px; margin:18px 0; line-height:1.5}
+  .chart-card{background:var(--card); border-radius:10px; padding:16px; margin:14px 0; box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .chart-card h3{font-size:14px; margin:0 0 12px; color:var(--navy)}
+
+  #debug{position:fixed; right:14px; bottom:14px; width:320px; max-width:92vw; z-index:40;
+    background:var(--card); border-radius:12px; box-shadow:0 4px 18px rgba(0,0,0,.18); font-size:12px; overflow:hidden}
+  #debug .head{background:var(--navy); color:#fff; padding:8px 12px; cursor:pointer;
+    display:flex; justify-content:space-between; align-items:center}
+  #debug .body{padding:10px 12px; max-height:60vh; overflow:auto}
+  #debug.collapsed .body{display:none}
+  .slider-row{display:flex; align-items:center; gap:8px; margin:6px 0}
+  .slider-row label{flex:0 0 96px; color:var(--gray)}
+  .slider-row input[type=range]{flex:1}
+  .slider-row .val{flex:0 0 46px; text-align:right; font-variant-numeric:tabular-nums}
+
+  .err{background:#fdecea; border:1px solid #f3c5bd; color:var(--red); padding:12px; border-radius:8px; font-size:14px; margin-top:10px}
+  .note{font-size:12px; color:var(--gray); margin-top:8px; line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>BaroStudy</h1>
+  <span class="tag">v3 · 코칭 · 리포트</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>웹캠 프리뷰</h2>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay" class="mirror"></canvas>
+      <div id="badge" class="badge">초기화 중…</div>
+      <div id="calibOverlay" class="overlay hidden">
+        <div class="big" id="calibCount">·</div>
+        <div class="step" id="calibStep">준비</div>
+        <div class="sub2" id="calibSub"></div>
+        <button id="btnSkip" class="btn secondary" style="margin-top:18px">건너뛰기</button>
+      </div>
+    </div>
+    <div id="errBox"></div>
+    <p class="note">프리뷰는 거울 모드, 좌표 계산은 원본 기준. 영상은 저장·전송되지 않습니다.</p>
+  </section>
+
+  <section class="card">
+    <h2>공부 타이머</h2>
+    <div class="mode-toggle" id="modeToggle">
+      <button data-mode="normal" class="active">일반</button>
+      <button data-mode="pomodoro">뽀모도로</button>
+    </div>
+    <div class="pomo-cfg" id="pomoCfg" style="display:none">
+      집중 <input type="number" id="focusMin" min="1" max="120" value="25"> 분 /
+      휴식 <input type="number" id="breakMin" min="1" max="60" value="5"> 분
+    </div>
+
+    <div class="timer-wrap" style="margin-top:14px">
+      <div class="ring" id="ring" style="display:none">
+        <svg width="96" height="96">
+          <circle cx="48" cy="48" r="42" fill="none" stroke="#e9edf2" stroke-width="8"/>
+          <circle id="ringFg" cx="48" cy="48" r="42" fill="none" stroke="var(--blue)"
+            stroke-width="8" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9"/>
+        </svg>
+        <div class="phaseLabel" id="phaseLabel">집중</div>
+      </div>
+      <div>
+        <div class="time-big" id="timeBig">00:00:00</div>
+        <div class="time-meta" id="timeMeta">▶ 대기</div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px">
+      <button id="btnStart" class="btn" disabled>공부 시작</button>
+      <button id="btnPause" class="btn secondary" disabled>일시정지</button>
+      <button id="btnStop" class="btn danger" disabled>공부 끝</button>
+    </div>
+
+    <h2 style="margin-top:18px">자세 상태</h2>
+    <div class="status-line">
+      <span id="statusDot" class="dot idle"></span>
+      <span id="statusText">캘리브레이션 대기</span>
+    </div>
+    <div class="sub" id="presenceText">사람 감지: —</div>
+    <table class="kv" id="baselineTbl" style="margin-top:10px; display:none">
+      <tr><th>기준 neckRatio</th><td id="bNeck">—</td></tr>
+      <tr><th>기준 shoulderTilt</th><td id="bTilt">—</td></tr>
+      <tr><th>기준 earShoulderGap</th><td id="bGap">—</td></tr>
+      <tr><th>기준 scale</th><td id="bScale">—</td></tr>
+    </table>
+
+    <div class="row" style="margin-top:14px">
+      <button id="btnMute" class="btn secondary">🔊 소리 켜짐</button>
+      <button id="btnTest" class="btn ghost">알림 테스트</button>
+    </div>
+  </section>
+</main>
+
+<div id="banner"><span class="x" id="bannerX">✕</span><span id="bannerMsg"></span></div>
+
+<!-- 스트레칭 유도 -->
+<div id="stretchModal">
+  <div class="box">
+    <div class="big" id="sCount">·</div>
+    <div class="step" id="sStep">스트레칭 시간!</div>
+    <div class="sub2" id="sSub"></div>
+    <button id="sLater" class="btn secondary" style="margin-top:18px">지금 안 할래요</button>
+  </div>
+</div>
+
+<!-- 세션 리포트 -->
+<div id="report">
+  <div class="wrap">
+    <h1>오늘의 학습 리포트</h1>
+    <div class="sub" id="rDate"></div>
+
+    <div class="score-hero">
+      <div class="score-num" id="rScore">—</div>
+      <div>
+        <div class="grade" id="rGrade">—</div>
+        <div class="sub" style="margin-top:6px">자세 점수 (판정 가능 시간 기준)</div>
+      </div>
+    </div>
+
+    <div class="mental" id="rMental"></div>
+
+    <div class="metrics">
+      <div class="metric"><div class="v" id="rStudy">—</div><div class="l">순공부시간</div></div>
+      <div class="metric"><div class="v" id="rMode">—</div><div class="l">모드</div></div>
+      <div class="metric"><div class="v" id="rAway">—</div><div class="l">자리 이탈</div></div>
+      <div class="metric"><div class="v" id="rAlert">—</div><div class="l">자세 알림</div></div>
+      <div class="metric"><div class="v" id="rStretch">—</div><div class="l">스트레칭 완료</div></div>
+      <div class="metric"><div class="v" id="rSessions">—</div><div class="l">오늘 세션 수</div></div>
+    </div>
+
+    <div class="chart-card">
+      <h3>시간대별 자세 추이 (10분 버킷, good 비율)</h3>
+      <div id="bucketChart"></div>
+    </div>
+    <div class="chart-card">
+      <h3>주간 추이 (최근 7일 · 공부시간 / 점수)</h3>
+      <div id="weekChart"></div>
+    </div>
+
+    <div class="row" style="margin-top:20px">
+      <button id="rClose" class="btn">닫기</button>
+      <button id="rReset" class="btn secondary">기록 초기화</button>
+    </div>
+  </div>
+</div>
+
+<div id="debug" class="collapsed">
+  <div class="head" id="debugHead"><span>디버그 패널</span><span id="debugToggle">▴</span></div>
+  <div class="body">
+    <table class="kv">
+      <tr><th>fps</th><td id="dFps">—</td></tr>
+      <tr><th>상태</th><td id="dStatus">idle</td></tr>
+      <tr><th>slouch 지속</th><td id="dHold">0 ms</td></tr>
+      <tr><th>쿨다운 잔여</th><td id="dCooldown">—</td></tr>
+    </table>
+    <table class="kv" style="margin-top:8px">
+      <thead><tr><th>피처</th><th>EMA</th><th>기준</th><th>편차%</th></tr></thead>
+      <tbody>
+        <tr><td>neckRatio</td><td id="eNeck">—</td><td id="rNeckD">—</td><td id="pNeck">—</td></tr>
+        <tr><td>shoulderTilt</td><td id="eTilt">—</td><td id="rTilt">—</td><td id="pTilt">—</td></tr>
+        <tr><td>earGap</td><td id="eGap">—</td><td id="rGap">—</td><td id="pGap">—</td></tr>
+        <tr><td>scale</td><td id="eScale">—</td><td id="rScale">—</td><td id="pScale">—</td></tr>
+      </tbody>
+    </table>
+    <div style="margin-top:10px; color:var(--gray)">마진 튜닝 (즉시 반영, 저장됨)</div>
+    <div class="slider-row"><label>고개 떨굼</label><input type="range" id="mNeck" min="0" max="0.5" step="0.01" value="0.15"><span class="val" id="vNeck">0.15</span></div>
+    <div class="slider-row"><label>좌우 기울임</label><input type="range" id="mTilt" min="0" max="25" step="0.5" value="8"><span class="val" id="vTilt">8</span></div>
+    <div class="slider-row"><label>어깨 움츠림</label><input type="range" id="mGap" min="0" max="0.5" step="0.01" value="0.20"><span class="val" id="vGap">0.20</span></div>
+    <div class="slider-row"><label>다가옴</label><input type="range" id="mScale" min="0" max="0.5" step="0.01" value="0.15"><span class="val" id="vScale">0.15</span></div>
+  </div>
+</div>
+
+<script type="module">
+import { PoseLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest";
+
+/* ===================== 공통 상태 (00 스키마) ===================== */
+const state = {
+  pose:  { ready:false, present:false, lastSeenAt:0, landmarks:null, fps:0 },
+  calib: { done:false, baseline:null },
+  judge: { features:null, ema:null, status:'idle', slouchStartedAt:0, lastAlertAt:0 },
+  timer: { mode:'normal', running:false, paused:false, elapsedMs:0, awayCount:0,
+           pomo:{ phase:'focus', cycle:0, phaseEndsAt:0 } },
+  session: { startedAt:0, alertCount:0, goodMs:0, slouchMs:0, stretchCount:0 },
+};
+
+/* ===================== 상수 ===================== */
+const LM = { NOSE:0, EAR_L:7, EAR_R:8, SHO_L:11, SHO_R:12 };
+const VIS_MIN=0.5, AWAY_GRACE_MS=5000, BACK_HOLD_MS=1000;
+const CALIB_DURATION_MS=3000, CALIB_MIN_FRAMES=30;
+const EMA_ALPHA=0.3, SLOUCH_HOLD_MS=3000, GOOD_HOLD_MS=2000, ALERT_COOLDOWN_MS=300000;
+const STRETCH_INTERVAL_MS=50*60000;      // 일반 모드 50분
+const BUCKET_MS=10*60000;                // 리포트 10분 버킷
+const margins = { neck:0.15, tilt:8, gap:0.20, scale:0.15 };
+const LS_DAYS='barostudy.days', LS_SETTINGS='barostudy.settings';
+const MESSAGES = [
+  "허리 펴자! 목이 앞으로 나오고 있어요",
+  "잠깐, 자세 점검! 어깨를 펴볼까요",
+  "모니터에 너무 가까워요. 한 뼘 뒤로!",
+  "고개를 들어 정면을 봐주세요",
+  "지금 자세 그대로 10분이면 목이 고생해요",
+];
+const STRETCH_STEPS = [
+  { ms:5000, text:"팔을 위로 쭉 뻗어 기지개를 켜세요" },
+  { ms:8000, text:"목을 좌우로 천천히 돌려주세요" },
+  { ms:3000, text:"허리를 펴고 정면을 바라보세요" },
+];
+// 멘탈 케어 룰 (위에서부터 첫 일치)
+const MENTAL_RULES = [
+  { test:(h,sc,al)=> h>=3 && sc>=80, msgs:[
+    "오늘 완벽했어. 몸도 마음도 잘 챙겼다.",
+    "이 정도면 진짜 잘한 거야. 스스로 칭찬해줘.",
+    "오래 집중하면서 자세까지 챙기다니, 멋지다." ]},
+  { test:(h)=> h>=3, msgs:[
+    "오래 버틴 만큼, 내일은 허리도 챙겨주자.",
+    "긴 시간 애썼어. 잠깐 일어나서 몸 좀 풀어줘.",
+    "끈기 인정! 다음엔 자세도 같이 신경 써보자." ]},
+  { test:(h,sc)=> sc>=80, msgs:[
+    "자세 좋았어. 이 페이스로 시간도 조금씩 늘려보자.",
+    "허리 곧게 잘 버텼다. 다음엔 조금 더 길게 가보자." ]},
+  { test:(h,sc,al)=> al>=5, msgs:[
+    "알림이 좀 많았네. 의자나 모니터 높이를 한번 볼까?",
+    "자세가 자꾸 무너졌어. 환경을 바꿔보면 편해질 거야." ]},
+  { test:(h)=> h<0.5, msgs:[
+    "짧아도 시작한 게 어디야. 내일 또 보자.",
+    "오늘은 가볍게! 작은 시작이 쌓이는 거야." ]},
+  { test:()=>true, msgs:[
+    "오늘도 책상 앞에 앉은 너, 충분히 잘하고 있어.",
+    "수고했어. 내일도 천천히 함께 가보자." ]},
+];
+
+/* ===================== DOM ===================== */
+const $ = id => document.getElementById(id);
+const video=$('video'), overlay=$('overlay'), octx=overlay.getContext('2d');
+
+/* ===================== 부재 추적 ===================== */
+let invalidSince=0, validSince=0, lastValidTs=0;
+
+/* ===================== 설정 로드 ===================== */
+let soundOn=true;
+function loadSettings(){
+  try{
+    const s=JSON.parse(localStorage.getItem(LS_SETTINGS)||'{}');
+    if(s.focusMin) $('focusMin').value=s.focusMin;
+    if(s.breakMin) $('breakMin').value=s.breakMin;
+    if(typeof s.muted==='boolean'){ soundOn=!s.muted;
+      $('btnMute').textContent=soundOn?'🔊 소리 켜짐':'🔇 음소거'; }
+    if(s.margins){ Object.assign(margins, s.margins);
+      $('mNeck').value=margins.neck; $('vNeck').textContent=(+margins.neck).toFixed(2);
+      $('mTilt').value=margins.tilt; $('vTilt').textContent=(+margins.tilt).toFixed(1);
+      $('mGap').value=margins.gap;   $('vGap').textContent=(+margins.gap).toFixed(2);
+      $('mScale').value=margins.scale; $('vScale').textContent=(+margins.scale).toFixed(2); }
+  }catch(e){}
+}
+function saveSettings(){
+  const s={ focusMin:parseInt($('focusMin').value)||25, breakMin:parseInt($('breakMin').value)||5,
+    muted:!soundOn, margins:{...margins} };
+  try{ localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); }catch(e){}
+}
+
+/* ===================== MediaPipe ===================== */
+let poseLandmarker=null;
+function showError(html){ $('errBox').innerHTML=`<div class="err">${html}</div>`; }
+async function init(){
+  loadSettings();
+  if(location.protocol==='file:'){
+    showError("file:// 로 열면 카메라가 동작하지 않습니다.<br>" +
+      "<b>run.bat</b>/<b>run.sh</b> 실행 후 <b>http://localhost:8000/v3/</b> 로 접속하세요.");
+    $('badge').textContent="실행 방식 오류"; return;
+  }
+  try{
+    const vision=await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+    poseLandmarker=await PoseLandmarker.createFromOptions(vision, {
+      baseOptions:{ modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/" +
+        "pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate:"GPU" },
+      runningMode:"VIDEO", numPoses:1 });
+  }catch(e){
+    showError("MediaPipe 모델 로드 실패. 인터넷 연결을 확인하세요.<br><span class='sub'>"+(e.message||e)+"</span>");
+    $('badge').textContent="모델 로드 실패"; return;
+  }
+  await startCamera();
+}
+async function startCamera(){
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({ video:{width:640,height:480}, audio:false });
+    video.srcObject=stream; await video.play();
+    overlay.width=video.videoWidth||640; overlay.height=video.videoHeight||480;
+    state.pose.ready=true; $('btnStart').disabled=false;
+    $('badge').textContent="공부 시작을 눌러 캘리브레이션";
+    requestAnimationFrame(loop);
+  }catch(e){
+    showError("카메라 권한이 거부되었거나 사용할 수 없습니다. <button class='btn' id='retryCam'>다시 시도</button>");
+    $('badge').textContent="카메라 차단";
+    const r=$('retryCam'); if(r) r.onclick=()=>{ $('errBox').innerHTML=''; startCamera(); };
+  }
+}
+
+/* ===================== 프레임 루프 ===================== */
+let lastDetectTs=-1, frameSkip=false, skipToggle=false, fpsCount=0, fpsClock=performance.now();
+function loop(){
+  if(state.pose.ready && video.readyState>=2){
+    const ts=performance.now();
+    let doDetect=true;
+    if(frameSkip){ skipToggle=!skipToggle; doDetect=skipToggle; }
+    if(doDetect && ts!==lastDetectTs){
+      lastDetectTs=ts;
+      handleResult(poseLandmarker.detectForVideo(video, ts), ts);
+      fpsCount++;
+      if(ts-fpsClock>=1000){ state.pose.fps=Math.round(fpsCount*1000/(ts-fpsClock));
+        fpsCount=0; fpsClock=ts; frameSkip=state.pose.fps<15; }
+    }
+  }
+  requestAnimationFrame(loop);
+}
+function lmValid(lms){ return lms && lms[LM.NOSE].visibility>=VIS_MIN &&
+  lms[LM.SHO_L].visibility>=VIS_MIN && lms[LM.SHO_R].visibility>=VIS_MIN; }
+
+function handleResult(res, ts){
+  const lms=(res.landmarks && res.landmarks[0])?res.landmarks[0]:null;
+  const valid=lmValid(lms);
+  if(valid){ state.pose.landmarks=lms; state.pose.lastSeenAt=ts; lastValidTs=ts;
+    if(validSince===0) validSince=ts; invalidSince=0;
+  }else{ if(invalidSince===0) invalidSince=ts; validSince=0; }
+  updatePresence(ts);
+  if(valid){
+    const feats=computeFeatures(lms); state.judge.features=feats;
+    if(capturing) calibSamples.push(feats);
+    if(state.calib.done) runJudge(feats, ts);
+  }
+  draw(lms); renderDebug(ts);
+}
+
+/* ===================== 부재 감지 ===================== */
+function updatePresence(ts){
+  if(state.pose.present){
+    if(invalidSince && ts-invalidSince>=AWAY_GRACE_MS){
+      state.pose.present=false; document.dispatchEvent(new CustomEvent('pose:away')); }
+  }else{
+    if(validSince && ts-validSince>=BACK_HOLD_MS){
+      state.pose.present=true; state.judge.ema=null;
+      document.dispatchEvent(new CustomEvent('pose:back')); }
+  }
+  updatePresenceUI();
+}
+function updatePresenceUI(){
+  const p=state.pose.present;
+  $('presenceText').textContent="사람 감지: "+(p?"있음":"자리 비움");
+  if(!state.calib.done) setStatus('idle','캘리브레이션 대기');
+  else if(!p) setStatus('away','자리 비움');
+}
+
+/* ===================== 피처 (03) ===================== */
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function computeFeatures(lms){
+  const sl=lms[LM.SHO_L], sr=lms[LM.SHO_R], nose=lms[LM.NOSE], el=lms[LM.EAR_L], er=lms[LM.EAR_R];
+  const shoulderWidth=dist(sl,sr)||1e-6, midY=(sl.y+sr.y)/2;
+  const neckRatio=(midY-nose.y)/shoulderWidth;
+  const tiltDeg=Math.abs(Math.atan2(sr.y-sl.y, sr.x-sl.x)*180/Math.PI);
+  let earGap=null; const gaps=[];
+  if(el.visibility>=VIS_MIN) gaps.push(Math.abs(el.y-sl.y));
+  if(er.visibility>=VIS_MIN) gaps.push(Math.abs(er.y-sr.y));
+  if(gaps.length) earGap=(gaps.reduce((a,b)=>a+b,0)/gaps.length)/shoulderWidth;
+  return { neckRatio, shoulderTilt:tiltDeg, earShoulderGap:earGap, scale:shoulderWidth };
+}
+
+/* ===================== 캘리브레이션 (02 v2) ===================== */
+let capturing=false, calibSamples=[], calibAbort=false;
+function median(arr){ const a=arr.filter(v=>v!=null).slice().sort((x,y)=>x-y);
+  if(!a.length) return null; const m=Math.floor(a.length/2);
+  return a.length%2? a[m] : (a[m-1]+a[m])/2; }
+async function runStretchCalibration(){
+  const ov=$('calibOverlay'); ov.classList.remove('hidden'); calibAbort=false;
+  $('btnSkip').style.display = state.calib.done ? '' : 'none';
+  for(let i=0;i<STRETCH_STEPS.length;i++){
+    const st=STRETCH_STEPS[i];
+    $('calibStep').textContent=st.text; $('calibSub').textContent=`스트레칭 ${i+1}/${STRETCH_STEPS.length}`;
+    for(let s=Math.ceil(st.ms/1000);s>=1;s--){
+      if(calibAbort) return false;
+      $('calibCount').textContent=s; await sleep(1000);
+    }
+  }
+  if(calibAbort) return false;
+  $('calibStep').textContent="그 자세 그대로!"; $('calibSub').textContent="바른 자세 기준선 캡처 중…";
+  $('calibCount').textContent="●";
+  calibSamples=[]; capturing=true; await sleep(CALIB_DURATION_MS); capturing=false;
+  ov.classList.add('hidden');
+  if(calibSamples.length<CALIB_MIN_FRAMES){
+    alert(`기준선 캡처 실패 (유효 프레임 ${calibSamples.length}/${CALIB_MIN_FRAMES}). 정면을 보고 다시 시작하세요.`);
+    return false;
+  }
+  const baseline={
+    neckRatio:median(calibSamples.map(s=>s.neckRatio)),
+    shoulderTilt:median(calibSamples.map(s=>s.shoulderTilt)),
+    earShoulderGap:median(calibSamples.map(s=>s.earShoulderGap)),
+    scale:median(calibSamples.map(s=>s.scale)),
+  };
+  state.calib.baseline=baseline; state.calib.done=true;
+  state.judge.ema=null; state.judge.status='good';
+  showBaseline(baseline); document.dispatchEvent(new CustomEvent('calib:done'));
+  return true;
+}
+function showBaseline(b){
+  $('baselineTbl').style.display='';
+  $('bNeck').textContent=b.neckRatio.toFixed(3);
+  $('bTilt').textContent=b.shoulderTilt.toFixed(1)+'°';
+  $('bGap').textContent=b.earShoulderGap!=null? b.earShoulderGap.toFixed(3):'—(귀 미검출)';
+  $('bScale').textContent=b.scale.toFixed(3);
+}
+
+/* ===================== 판정 (03) + 세션 집계 (06) ===================== */
+let lastJudgeTs=0;
+let buckets=[]; // [{good,slouch}] — 판정 가능 누적시간 기준 10분 버킷
+function runJudge(feats, ts){
+  const prev=state.judge.ema;
+  const ema=state.judge.ema={
+    neckRatio:emaStep(prev?.neckRatio,feats.neckRatio),
+    shoulderTilt:emaStep(prev?.shoulderTilt,feats.shoulderTilt),
+    earShoulderGap:feats.earShoulderGap==null? (prev?.earShoulderGap??null) : emaStep(prev?.earShoulderGap,feats.earShoulderGap),
+    scale:emaStep(prev?.scale,feats.scale),
+  };
+  const b=state.calib.baseline;
+  const signals={
+    neck:ema.neckRatio < b.neckRatio*(1-margins.neck),
+    tilt:ema.shoulderTilt > b.shoulderTilt+margins.tilt,
+    gap:(ema.earShoulderGap!=null && b.earShoulderGap!=null) && ema.earShoulderGap < b.earShoulderGap*(1-margins.gap),
+    scale:ema.scale > b.scale*(1+margins.scale),
+  };
+  const candidate=signals.neck||signals.tilt||signals.gap||signals.scale;
+  const j=state.judge;
+  if(j.status==='good'||j.status==='idle'){
+    if(candidate){ if(j.slouchStartedAt===0) j.slouchStartedAt=ts;
+      if(ts-j.slouchStartedAt>=SLOUCH_HOLD_MS){ j.status='slouch'; j.goodStartedAt=0; fireSlouch(ts); } }
+    else j.slouchStartedAt=0;
+  }else if(j.status==='slouch'){
+    if(!candidate){ if(!j.goodStartedAt) j.goodStartedAt=ts;
+      if(ts-j.goodStartedAt>=GOOD_HOLD_MS){ j.status='good'; j.slouchStartedAt=0; j.goodStartedAt=0; } }
+    else j.goodStartedAt=0;
+  }
+  if(state.pose.present){
+    if(j.status==='slouch') setStatus('slouch','구부정 — 자세를 펴주세요');
+    else setStatus('good','바른 자세');
+  }
+  j._signals=signals;
+
+  // 세션 집계: 실제 공부 중(counting)에만 good/slouch 체류시간 누적
+  const dt = lastJudgeTs ? ts-lastJudgeTs : 0;
+  lastJudgeTs=ts;
+  if(counting() && dt>0 && dt<1000 && (j.status==='good'||j.status==='slouch')){
+    if(j.status==='good') state.session.goodMs+=dt; else state.session.slouchMs+=dt;
+    // 버킷
+    const totalJudged=state.session.goodMs+state.session.slouchMs;
+    const idx=Math.floor((totalJudged-dt)/BUCKET_MS);
+    while(buckets.length<=idx) buckets.push({good:0,slouch:0});
+    if(j.status==='good') buckets[idx].good+=dt; else buckets[idx].slouch+=dt;
+  }
+}
+function emaStep(prev,cur){ if(prev==null||isNaN(prev)) return cur; return EMA_ALPHA*cur+(1-EMA_ALPHA)*prev; }
+function fireSlouch(ts){
+  document.dispatchEvent(new CustomEvent('posture:slouch'));
+  const muted=(ts-state.judge.lastAlertAt)<ALERT_COOLDOWN_MS;
+  if(!muted){ state.judge.lastAlertAt=ts; nudge(); }
+}
+
+/* ===================== Nudge (04) ===================== */
+let audioCtx=null, stretchActive=false;
+function alertSuppressed(){
+  if(stretchActive) return true; // 스트레칭 오버레이 우선
+  return state.timer.mode==='pomodoro' && state.timer.running && state.timer.pomo.phase==='break';
+}
+function nudge(){
+  if(alertSuppressed()) return;
+  state.session.alertCount++;
+  showBanner(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]);
+  if(soundOn) beep();
+}
+let bannerTimer=null;
+function showBanner(msg){ $('bannerMsg').textContent=msg; $('banner').classList.add('show');
+  clearTimeout(bannerTimer); bannerTimer=setTimeout(hideBanner,8000); }
+function hideBanner(){ $('banner').classList.remove('show'); }
+function beep(){
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') audioCtx.resume();
+    const now=audioCtx.currentTime;
+    [[880,0],[660,0.18]].forEach(([f,off])=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type='sine'; o.frequency.value=f;
+      g.gain.setValueAtTime(0.0001, now+off);
+      g.gain.exponentialRampToValueAtTime(0.25, now+off+0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now+off+0.15);
+      o.connect(g).connect(audioCtx.destination); o.start(now+off); o.stop(now+off+0.16);
+    });
+  }catch(e){}
+}
+
+/* ===================== 주기적 스트레칭 유도 (04 v3) ===================== */
+let stretchAbort=false;
+async function triggerStretch(){
+  if(stretchActive) return;
+  stretchActive=true; stretchAbort=false; hideBanner();
+  const m=$('stretchModal'); m.classList.add('show');
+  for(let i=0;i<STRETCH_STEPS.length;i++){
+    const st=STRETCH_STEPS[i];
+    $('sStep').textContent=st.text; $('sSub').textContent=`스트레칭 ${i+1}/${STRETCH_STEPS.length}`;
+    for(let s=Math.ceil(st.ms/1000);s>=1;s--){
+      if(stretchAbort){ m.classList.remove('show'); stretchActive=false; return; }
+      $('sCount').textContent=s; await sleep(1000);
+    }
+  }
+  m.classList.remove('show'); stretchActive=false;
+  state.session.stretchCount++;
+}
+document.addEventListener('timer:break', triggerStretch);
+document.addEventListener('timer:stretchDue', triggerStretch);
+
+/* ===================== Timer Core (05) ===================== */
+let studyAccumMs=0, studyRunStart=0;
+let phaseAccumMs=0, phaseRunStart=0, phaseDurationMs=0;
+let pauseReason=null, pomoFocusMin=25, pomoBreakMin=5;
+let lastStretchStudyMs=0; // 일반모드 50분 카운터 기준점
+
+function counting(){ const t=state.timer;
+  return t.running && !t.paused && (t.mode==='normal' || t.pomo.phase==='focus'); }
+function studyMs(){ let v=studyAccumMs; if(studyRunStart) v+=performance.now()-studyRunStart; return v; }
+function phaseElapsed(){ let v=phaseAccumMs; if(phaseRunStart) v+=performance.now()-phaseRunStart; return v; }
+function refreshClocks(){
+  const now=performance.now();
+  if(studyRunStart){ studyAccumMs+=now-studyRunStart; studyRunStart=0; }
+  if(counting()) studyRunStart=now;
+  if(phaseRunStart){ phaseAccumMs+=now-phaseRunStart; phaseRunStart=0; }
+  if(state.timer.running && !state.timer.paused) phaseRunStart=now;
+  state.timer.elapsedMs=studyMs();
+}
+
+async function onStart(){
+  if(!state.pose.ready || state.timer.running) return;
+  $('btnStart').disabled=true; lockMode(true);
+  const ok=await runStretchCalibration();
+  if(!ok){ $('btnStart').disabled=false; lockMode(false); return; }
+  const t=state.timer;
+  t.running=true; t.paused=false; pauseReason=null;
+  studyAccumMs=0; studyRunStart=0; t.awayCount=0; t.elapsedMs=0;
+  t.pomo.cycle=0; t.pomo.phase='focus';
+  // 세션 집계 초기화
+  state.session={ startedAt:Date.now(), alertCount:0, goodMs:0, slouchMs:0, stretchCount:0 };
+  buckets=[]; lastJudgeTs=0; lastStretchStudyMs=0;
+  if(t.mode==='pomodoro'){
+    pomoFocusMin=Math.max(1,parseInt($('focusMin').value)||25);
+    pomoBreakMin=Math.max(1,parseInt($('breakMin').value)||5);
+    saveSettings(); startPhase('focus');
+  }else{ phaseAccumMs=0; phaseRunStart=0; phaseDurationMs=0; }
+  refreshClocks();
+  $('btnPause').disabled=false; $('btnStop').disabled=false; $('badge').textContent="측정 중";
+  updateTimerUI();
+}
+function startPhase(phase){
+  state.timer.pomo.phase=phase;
+  phaseAccumMs=0; phaseRunStart=0;
+  phaseDurationMs=(phase==='focus'?pomoFocusMin:pomoBreakMin)*60000;
+  refreshClocks();
+  $('phaseLabel').textContent = phase==='focus'?'집중':'휴식';
+  if(phase==='break') document.dispatchEvent(new CustomEvent('timer:break'));
+}
+function onPauseToggle(){
+  const t=state.timer; if(!t.running) return;
+  if(!t.paused){ t.paused=true; pauseReason='manual'; }
+  else { t.paused=false; pauseReason=null; }
+  refreshClocks(); updateTimerUI();
+}
+function onStop(){
+  const t=state.timer; if(!t.running) return;
+  refreshClocks();
+  const total=studyMs();
+  t.running=false; t.paused=false; pauseReason=null; studyRunStart=0; phaseRunStart=0;
+  $('btnStart').disabled=false; $('btnPause').disabled=true; $('btnStop').disabled=true;
+  lockMode(false); $('badge').textContent="세션 종료"; setStatus('idle','세션 종료');
+  updateTimerUI();
+  showReport(total);
+}
+
+/* ticker */
+setInterval(()=>{
+  const t=state.timer;
+  if(t.running && !t.paused){
+    if(t.mode==='pomodoro'){
+      if(phaseElapsed()>=phaseDurationMs){
+        if(t.pomo.phase==='focus') startPhase('break');
+        else { t.pomo.cycle++; startPhase('focus'); }
+      }
+    }else{
+      // 일반 모드: 연속 집중 50분마다 stretchDue
+      if(studyMs()-lastStretchStudyMs>=STRETCH_INTERVAL_MS){
+        lastStretchStudyMs=studyMs();
+        document.dispatchEvent(new CustomEvent('timer:stretchDue'));
+      }
+    }
+  }
+  state.timer.elapsedMs=studyMs();
+  updateTimerUI();
+},250);
+
+function updateTimerUI(){
+  const t=state.timer;
+  $('timeBig').textContent=fmt(studyMs());
+  let meta='▶ 대기';
+  if(t.running){
+    if(t.paused) meta = pauseReason==='away' ? '🚶 자리 비움(자동)' : '⏸ 일시정지(수동)';
+    else meta='▶ 진행';
+    if(t.mode==='pomodoro') meta+=` · ${t.pomo.phase==='focus'?'집중':'휴식'} · ${t.pomo.cycle}사이클`;
+  }
+  $('timeMeta').textContent=meta;
+  if(t.mode==='pomodoro' && t.running){
+    $('ring').style.display='';
+    const frac=phaseDurationMs?Math.min(1,phaseElapsed()/phaseDurationMs):0;
+    const C=2*Math.PI*42;
+    $('ringFg').setAttribute('stroke-dashoffset',(C*(1-frac)).toFixed(1));
+    $('ringFg').setAttribute('stroke', t.pomo.phase==='focus'?'var(--blue)':'var(--green)');
+    $('phaseLabel').textContent=t.pomo.phase==='focus'?'집중':'휴식';
+  }else $('ring').style.display='none';
+  $('btnPause').textContent=(t.paused && pauseReason==='manual')?'계속하기':'일시정지';
+}
+function fmt(ms){ const s=Math.floor(ms/1000), h=Math.floor(s/3600),
+  m=Math.floor((s%3600)/60), ss=s%60; const p=n=>String(n).padStart(2,'0');
+  return `${p(h)}:${p(m)}:${p(ss)}`; }
+function fmtHM(ms){ const s=Math.floor(ms/1000), h=Math.floor(s/3600), m=Math.floor((s%3600)/60);
+  return `${h}시간 ${m}분`; }
+function lockMode(lock){
+  $('modeToggle').querySelectorAll('button').forEach(b=>b.disabled=lock);
+  $('focusMin').disabled=lock; $('breakMin').disabled=lock;
+}
+
+/* ===================== 부재 → 타이머 연동 (05) ===================== */
+document.addEventListener('pose:away', ()=>{
+  $('badge').textContent="자리 비움";
+  const t=state.timer; if(!t.running) return;
+  const inBreak=t.mode==='pomodoro'&&t.pomo.phase==='break';
+  if(!inBreak) t.awayCount++;
+  if(t.paused) return;
+  t.paused=true; pauseReason='away'; refreshClocks(); updateTimerUI();
+});
+document.addEventListener('pose:back', ()=>{
+  $('badge').textContent=state.calib.done?"측정 중":"공부 시작을 눌러 캘리브레이션";
+  const t=state.timer;
+  if(t.running && t.paused && pauseReason==='away'){
+    t.paused=false; pauseReason=null; refreshClocks(); updateTimerUI();
+  }
+});
+
+/* ===================== 리포트 (06) ===================== */
+function todayKey(){ const d=new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function loadDays(){ try{ return JSON.parse(localStorage.getItem(LS_DAYS)||'{}'); }catch(e){ return {}; } }
+function saveDays(d){ try{ localStorage.setItem(LS_DAYS, JSON.stringify(d)); }catch(e){} }
+
+function gradeOf(sc){
+  if(sc>=90) return ['훌륭','#0F6E56'];
+  if(sc>=70) return ['양호','#185FA5'];
+  if(sc>=50) return ['분발','#C9A227'];
+  return ['주의','#C04828'];
+}
+function pickMental(hours, score, alerts){
+  for(const r of MENTAL_RULES){
+    if(r.test(hours, score, alerts)) return r.msgs[Math.floor(Math.random()*r.msgs.length)];
+  }
+  return "수고했어!";
+}
+
+function showReport(totalStudyMs){
+  const s=state.session;
+  const judged=s.goodMs+s.slouchMs;
+  const measurable = judged>0;
+  const score = measurable ? Math.round(s.goodMs/judged*100) : null;
+  const hours = totalStudyMs/3600000;
+
+  $('rDate').textContent=todayKey();
+  $('rScore').textContent = measurable ? score : '측정 불가';
+  if(measurable){ const [g,c]=gradeOf(score); $('rGrade').textContent=g; $('rGrade').style.background=c; }
+  else { $('rGrade').textContent='—'; $('rGrade').style.background='#888'; }
+
+  $('rStudy').textContent=fmtHM(totalStudyMs);
+  $('rMode').textContent = state.timer.mode==='pomodoro' ? `뽀모도로 ${state.timer.pomo.cycle}사이클` : '일반';
+  $('rAway').textContent=state.timer.awayCount+'회';
+  $('rAlert').textContent=s.alertCount+'회';
+  $('rStretch').textContent=s.stretchCount+'회';
+
+  $('rMental').textContent=pickMental(hours, measurable?score:0, s.alertCount);
+
+  renderBucketChart();
+
+  // localStorage 일별 누적 (먼저 저장 후 주간 차트)
+  persistDay(totalStudyMs, measurable?score:null);
+  renderWeekChart();
+
+  $('report').classList.add('show');
+}
+
+function persistDay(studyMsVal, score){
+  const days=loadDays(); const k=todayKey();
+  const prev=days[k];
+  if(!prev){
+    days[k]={ studyMs:studyMsVal, score:(score==null?0:score), scoreWeight:(score==null?0:studyMsVal),
+      awayCount:state.timer.awayCount, alertCount:state.session.alertCount,
+      stretchCount:state.session.stretchCount, sessions:1 };
+  }else{
+    // score는 시간 가중 평균 (측정 가능 세션만 가중)
+    const newStudy=prev.studyMs+studyMsVal;
+    let weight=prev.scoreWeight||0, wsum=(prev.score||0)*weight;
+    if(score!=null){ wsum+=score*studyMsVal; weight+=studyMsVal; }
+    days[k]={
+      studyMs:newStudy,
+      score: weight>0 ? Math.round(wsum/weight) : 0,
+      scoreWeight: weight,
+      awayCount:(prev.awayCount||0)+state.timer.awayCount,
+      alertCount:(prev.alertCount||0)+state.session.alertCount,
+      stretchCount:(prev.stretchCount||0)+state.session.stretchCount,
+      sessions:(prev.sessions||0)+1,
+    };
+  }
+  $('rSessions').textContent=days[k].sessions+'회';
+  saveDays(days);
+}
+
+function renderBucketChart(){
+  const c=$('bucketChart');
+  if(!buckets.length){ c.innerHTML='<div class="sub">판정 데이터가 없습니다.</div>'; return; }
+  const W=Math.max(320, buckets.length*46), H=120, base=H-20, maxH=80;
+  let svg=`<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  buckets.forEach((b,i)=>{
+    const tot=b.good+b.slouch; const ratio=tot>0?b.good/tot:0;
+    const h=Math.max(2, ratio*maxH); const x=20+i*46;
+    const color = ratio>=0.7?'#0F6E56' : ratio>=0.5?'#185FA5':'#C04828';
+    svg+=`<rect x="${x}" y="${base-h}" width="30" height="${h}" rx="4" fill="${color}"/>`;
+    svg+=`<text x="${x+15}" y="${base-h-4}" font-size="10" text-anchor="middle" fill="#333F50">${Math.round(ratio*100)}</text>`;
+    svg+=`<text x="${x+15}" y="${H-4}" font-size="10" text-anchor="middle" fill="#888">${i*10}~${(i+1)*10}분</text>`;
+  });
+  svg+='</svg>';
+  c.innerHTML=svg;
+}
+
+function renderWeekChart(){
+  const days=loadDays();
+  const list=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    const k=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const e=days[k];
+    list.push({ k, label:`${d.getMonth()+1}/${d.getDate()}`,
+      studyMs:e?e.studyMs:0, score:e?e.score:0 });
+  }
+  const maxStudy=Math.max(1, ...list.map(d=>d.studyMs));
+  const W=Math.max(360, list.length*52), H=140, base=H-22, maxH=90;
+  let svg=`<svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  list.forEach((d,i)=>{
+    const x=24+i*52;
+    const sh=Math.max(2,(d.studyMs/maxStudy)*maxH);
+    const ch=Math.max(2,(d.score/100)*maxH);
+    svg+=`<rect x="${x}" y="${base-sh}" width="16" height="${sh}" rx="3" fill="#185FA5"/>`;
+    svg+=`<rect x="${x+18}" y="${base-ch}" width="16" height="${ch}" rx="3" fill="#0F6E56"/>`;
+    svg+=`<text x="${x+17}" y="${H-6}" font-size="10" text-anchor="middle" fill="#888">${d.label}</text>`;
+  });
+  // 범례
+  svg+=`<rect x="${W-160}" y="6" width="10" height="10" fill="#185FA5"/><text x="${W-146}" y="15" font-size="10" fill="#333F50">공부시간</text>`;
+  svg+=`<rect x="${W-86}" y="6" width="10" height="10" fill="#0F6E56"/><text x="${W-72}" y="15" font-size="10" fill="#333F50">점수</text>`;
+  svg+='</svg>';
+  $('weekChart').innerHTML=svg;
+}
+
+/* ===================== 렌더 ===================== */
+function setStatus(kind,text){
+  if(kind==='good'||kind==='slouch') state.judge.status=kind;
+  $('statusDot').className='dot '+kind; $('statusText').textContent=text;
+}
+function draw(lms){
+  octx.clearRect(0,0,overlay.width,overlay.height); if(!lms) return;
+  const W=overlay.width,H=overlay.height;
+  let color='#888888';
+  if(state.calib.done) color=state.judge.status==='slouch'?'#C04828':'#0F6E56';
+  octx.strokeStyle=color; octx.lineWidth=3; octx.beginPath();
+  octx.moveTo(lms[LM.SHO_L].x*W, lms[LM.SHO_L].y*H);
+  octx.lineTo(lms[LM.SHO_R].x*W, lms[LM.SHO_R].y*H); octx.stroke();
+  octx.fillStyle=color;
+  for(const i of [LM.NOSE,LM.EAR_L,LM.EAR_R,LM.SHO_L,LM.SHO_R]){
+    if(lms[i].visibility<VIS_MIN) continue;
+    octx.beginPath(); octx.arc(lms[i].x*W, lms[i].y*H, 6, 0, Math.PI*2); octx.fill();
+  }
+}
+function pct(e,b){ if(e==null||b==null||b===0) return null; return ((e-b)/Math.abs(b))*100; }
+function renderDebug(ts){
+  $('dFps').textContent=state.pose.fps+(frameSkip?' (절감)':'');
+  $('dStatus').textContent=state.calib.done?state.judge.status:'idle';
+  const j=state.judge;
+  let hold=0; if(j.status!=='slouch'&&j.slouchStartedAt) hold=ts-j.slouchStartedAt;
+  $('dHold').textContent=Math.max(0,Math.round(hold))+' ms';
+  const cd=Math.max(0,ALERT_COOLDOWN_MS-(ts-j.lastAlertAt));
+  $('dCooldown').textContent=j.lastAlertAt?Math.ceil(cd/1000)+' s':'—';
+  const ema=j.ema,b=state.calib.baseline;
+  const rows=[['Neck',ema?.neckRatio,b?.neckRatio,j._signals?.neck,3,'rNeckD'],
+    ['Tilt',ema?.shoulderTilt,b?.shoulderTilt,j._signals?.tilt,1,'rTilt'],
+    ['Gap',ema?.earShoulderGap,b?.earShoulderGap,j._signals?.gap,3,'rGap'],
+    ['Scale',ema?.scale,b?.scale,j._signals?.scale,3,'rScale']];
+  for(const [k,e,bv,sig,dp,rid] of rows){
+    $('e'+k).textContent=e!=null?e.toFixed(dp):'—';
+    $(rid).textContent=bv!=null?bv.toFixed(dp):'—';
+    const p=pct(e,bv), cell=$('p'+k);
+    cell.textContent=p!=null?(p>0?'+':'')+p.toFixed(0)+'%':'—';
+    cell.className=sig?'over':'ok';
+  }
+}
+
+/* ===================== 유틸 ===================== */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ===================== 바인딩 ===================== */
+$('btnStart').onclick=onStart;
+$('btnPause').onclick=onPauseToggle;
+$('btnStop').onclick=onStop;
+$('btnSkip').onclick=()=>{ calibAbort=true; capturing=false; $('calibOverlay').classList.add('hidden'); };
+$('sLater').onclick=()=>{ stretchAbort=true; }; // 다음 주기로 연기
+$('bannerX').onclick=hideBanner;
+$('btnTest').onclick=()=>{ showBanner(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]); if(soundOn) beep(); };
+$('btnMute').onclick=()=>{ soundOn=!soundOn; $('btnMute').textContent=soundOn?'🔊 소리 켜짐':'🔇 음소거'; saveSettings(); };
+
+$('rClose').onclick=()=>{ $('report').classList.remove('show'); $('badge').textContent="공부 시작을 눌러 캘리브레이션"; };
+$('rReset').onclick=()=>{ if(confirm('모든 학습 기록을 삭제할까요? 되돌릴 수 없습니다.')){
+  try{ localStorage.removeItem(LS_DAYS); }catch(e){}
+  renderWeekChart(); $('rSessions').textContent='0회'; alert('기록을 초기화했습니다.'); } };
+
+$('modeToggle').querySelectorAll('button').forEach(b=>{
+  b.onclick=()=>{ if(state.timer.running) return;
+    state.timer.mode=b.dataset.mode;
+    $('modeToggle').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    $('pomoCfg').style.display=b.dataset.mode==='pomodoro'?'flex':'none';
+    updateTimerUI(); };
+});
+$('focusMin').onchange=saveSettings; $('breakMin').onchange=saveSettings;
+
+$('debugHead').onclick=()=>{ const d=$('debug'); d.classList.toggle('collapsed');
+  $('debugToggle').textContent=d.classList.contains('collapsed')?'▴':'▾'; };
+function bindSlider(id,key,valId,dp){ $(id).oninput=e=>{ margins[key]=parseFloat(e.target.value);
+  $(valId).textContent=margins[key].toFixed(dp); saveSettings(); }; }
+bindSlider('mNeck','neck','vNeck',2); bindSlider('mTilt','tilt','vTilt',1);
+bindSlider('mGap','gap','vGap',2); bindSlider('mScale','scale','vScale',2);
+
+init();
+</script>
+</body>
+</html>
